@@ -1,0 +1,817 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Daily Learning Progress Tracker</title>
+
+  <!-- Tailwind CSS via CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <script>
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ["Inter", "ui-sans-serif", "system-ui", "sans-serif"],
+          },
+          boxShadow: {
+            soft: "0 20px 60px rgba(15, 23, 42, 0.08)",
+          },
+          animation: {
+            "fade-in": "fadeIn 0.25s ease-out",
+            "slide-up": "slideUp 0.25s ease-out",
+          },
+          keyframes: {
+            fadeIn: {
+              "0%": { opacity: "0" },
+              "100%": { opacity: "1" },
+            },
+            slideUp: {
+              "0%": { opacity: "0", transform: "translateY(8px)" },
+              "100%": { opacity: "1", transform: "translateY(0)" },
+            },
+          },
+        },
+      },
+    };
+  </script>
+
+  <style>
+    /* Small custom polish beyond Tailwind */
+    .glass {
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+    }
+
+    .timeline-line::before {
+      content: "";
+      position: absolute;
+      top: 0.75rem;
+      bottom: 0;
+      left: 0.75rem;
+      width: 2px;
+      background: linear-gradient(to bottom, rgba(99, 102, 241, 0.5), transparent);
+    }
+
+    .removing {
+      opacity: 0;
+      transform: translateX(14px) scale(0.98);
+      transition: all 180ms ease;
+    }
+  </style>
+</head>
+
+<body class="min-h-screen bg-slate-50 text-slate-900 transition-colors duration-300 dark:bg-slate-950 dark:text-slate-100">
+
+  <!-- App Shell -->
+  <div class="mx-auto flex min-h-screen w-full max-w-7xl flex-col px-4 py-5 sm:px-6 lg:px-8">
+
+    <!-- Header -->
+    <header class="mb-6 flex flex-col gap-4 rounded-3xl border border-white/70 bg-white/80 p-5 shadow-soft glass dark:border-slate-800 dark:bg-slate-900/75 sm:flex-row sm:items-center sm:justify-between">
+      <div>
+        <p class="mb-1 text-sm font-medium uppercase tracking-[0.2em] text-indigo-500">
+          Daily Learning
+        </p>
+        <h1 class="text-2xl font-bold tracking-tight sm:text-3xl">
+          Progress Tracker
+        </h1>
+        <p class="mt-1 max-w-2xl text-sm text-slate-500 dark:text-slate-400">
+          Track what you learn, when you learn it, and how consistent you are.
+        </p>
+      </div>
+
+      <div class="flex items-center gap-3">
+        <button
+          id="themeToggle"
+          type="button"
+          class="inline-flex items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 shadow-sm transition hover:-translate-y-0.5 hover:bg-slate-50 active:translate-y-0 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+          aria-label="Toggle dark mode"
+        >
+          <span id="themeIcon">🌙</span>
+          <span id="themeLabel">Dark</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Layout -->
+    <main class="grid flex-1 gap-6 lg:grid-cols-[360px_1fr]">
+
+      <!-- Goals Sidebar -->
+      <aside class="rounded-3xl border border-white/70 bg-white/80 p-5 shadow-soft glass dark:border-slate-800 dark:bg-slate-900/75">
+        <div class="mb-5">
+          <h2 class="text-lg font-bold">Learning Goals</h2>
+          <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">
+            Add a subject, course, language, framework, or research topic.
+          </p>
+        </div>
+
+        <!-- Add Goal Form -->
+        <form id="goalForm" class="mb-5 flex gap-2">
+          <input
+            id="goalInput"
+            type="text"
+            placeholder="e.g. Mastering React"
+            class="min-w-0 flex-1 rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm outline-none transition focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100 dark:border-slate-700 dark:bg-slate-950 dark:focus:border-indigo-500 dark:focus:ring-indigo-950"
+          />
+          <button
+            type="submit"
+            class="rounded-2xl bg-indigo-600 px-4 py-3 text-sm font-bold text-white shadow-sm transition hover:-translate-y-0.5 hover:bg-indigo-500 active:translate-y-0"
+          >
+            Add
+          </button>
+        </form>
+
+        <!-- Goal List -->
+        <div id="goalList" class="space-y-3"></div>
+      </aside>
+
+      <!-- Dashboard -->
+      <section class="rounded-3xl border border-white/70 bg-white/80 p-5 shadow-soft glass dark:border-slate-800 dark:bg-slate-900/75 sm:p-6">
+        <div id="dashboard"></div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Toast -->
+  <div
+    id="toast"
+    class="pointer-events-none fixed bottom-5 left-1/2 z-50 hidden -translate-x-1/2 rounded-2xl bg-slate-950 px-4 py-3 text-sm font-semibold text-white shadow-xl dark:bg-white dark:text-slate-950"
+  ></div>
+
+  <script>
+    /*************************************************************
+     * Daily Learning Progress Tracker
+     * Single-file static app using:
+     * - HTML
+     * - Tailwind CSS via CDN
+     * - Vanilla JavaScript
+     * - localStorage for persistence
+     *************************************************************/
+
+    const STORAGE_KEY = "daily-learning-progress-tracker:v1";
+    const THEME_KEY = "daily-learning-progress-tracker:theme";
+
+    const state = {
+      goals: [],
+      activeGoalId: null,
+    };
+
+    const elements = {
+      goalForm: document.getElementById("goalForm"),
+      goalInput: document.getElementById("goalInput"),
+      goalList: document.getElementById("goalList"),
+      dashboard: document.getElementById("dashboard"),
+      themeToggle: document.getElementById("themeToggle"),
+      themeIcon: document.getElementById("themeIcon"),
+      themeLabel: document.getElementById("themeLabel"),
+      toast: document.getElementById("toast"),
+    };
+
+    /*************************************************************
+     * Utilities
+     *************************************************************/
+
+    function uid() {
+      return `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+    }
+
+    function todayISO() {
+      const date = new Date();
+      const offset = date.getTimezoneOffset();
+      const localDate = new Date(date.getTime() - offset * 60 * 1000);
+      return localDate.toISOString().slice(0, 10);
+    }
+
+    function escapeHTML(value) {
+      return String(value)
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll('"', "&quot;")
+        .replaceAll("'", "&#039;");
+    }
+
+    function formatText(value) {
+      return escapeHTML(value).replace(/\n/g, "<br>");
+    }
+
+    function saveState() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    }
+
+    function loadState() {
+      const saved = localStorage.getItem(STORAGE_KEY);
+
+      if (!saved) return;
+
+      try {
+        const parsed = JSON.parse(saved);
+
+        state.goals = Array.isArray(parsed.goals) ? parsed.goals : [];
+        state.activeGoalId = parsed.activeGoalId || state.goals[0]?.id || null;
+
+        // If active goal was deleted in a previous session, recover gracefully.
+        if (!state.goals.some(goal => goal.id === state.activeGoalId)) {
+          state.activeGoalId = state.goals[0]?.id || null;
+        }
+      } catch {
+        state.goals = [];
+        state.activeGoalId = null;
+      }
+    }
+
+    function getActiveGoal() {
+      return state.goals.find(goal => goal.id === state.activeGoalId) || null;
+    }
+
+    function showToast(message) {
+      elements.toast.textContent = message;
+      elements.toast.classList.remove("hidden");
+
+      clearTimeout(showToast.timeoutId);
+      showToast.timeoutId = setTimeout(() => {
+        elements.toast.classList.add("hidden");
+      }, 1800);
+    }
+
+    function sortLogsNewestFirst(logs) {
+      return [...logs].sort((a, b) => {
+        const dateDiff = new Date(b.date) - new Date(a.date);
+        if (dateDiff !== 0) return dateDiff;
+        return new Date(b.createdAt) - new Date(a.createdAt);
+      });
+    }
+
+    function uniqueLogDates(logs) {
+      return [...new Set(logs.map(log => log.date))].sort();
+    }
+
+    function addDaysISO(isoDate, amount) {
+      const [year, month, day] = isoDate.split("-").map(Number);
+      const date = new Date(Date.UTC(year, month - 1, day));
+      date.setUTCDate(date.getUTCDate() + amount);
+      return date.toISOString().slice(0, 10);
+    }
+
+    function calculateCurrentStreak(logs) {
+      const dates = uniqueLogDates(logs);
+
+      if (dates.length === 0) return 0;
+
+      const dateSet = new Set(dates);
+      let cursor = dates[dates.length - 1];
+      let streak = 0;
+
+      while (dateSet.has(cursor)) {
+        streak += 1;
+        cursor = addDaysISO(cursor, -1);
+      }
+
+      return streak;
+    }
+
+    function calculateStats(goal) {
+      const logs = goal.logs || [];
+      const totalDays = uniqueLogDates(logs).length;
+      const currentStreak = calculateCurrentStreak(logs);
+      const totalHours = logs.reduce((sum, log) => {
+        return sum + (Number(log.hours) || 0);
+      }, 0);
+
+      return {
+        totalDays,
+        currentStreak,
+        totalHours,
+      };
+    }
+
+    /*************************************************************
+     * Theme
+     *************************************************************/
+
+    function applyTheme(theme) {
+      const isDark = theme === "dark";
+
+      document.documentElement.classList.toggle("dark", isDark);
+      elements.themeIcon.textContent = isDark ? "☀️" : "🌙";
+      elements.themeLabel.textContent = isDark ? "Light" : "Dark";
+
+      localStorage.setItem(THEME_KEY, theme);
+    }
+
+    function initTheme() {
+      const savedTheme = localStorage.getItem(THEME_KEY);
+      const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+
+      applyTheme(savedTheme || (prefersDark ? "dark" : "light"));
+    }
+
+    elements.themeToggle.addEventListener("click", () => {
+      const nextTheme = document.documentElement.classList.contains("dark")
+        ? "light"
+        : "dark";
+
+      applyTheme(nextTheme);
+    });
+
+    /*************************************************************
+     * Goal Management
+     *************************************************************/
+
+    function addGoal(title) {
+      const newGoal = {
+        id: uid(),
+        title,
+        completed: false,
+        createdAt: new Date().toISOString(),
+        logs: [],
+      };
+
+      state.goals.unshift(newGoal);
+      state.activeGoalId = newGoal.id;
+
+      saveState();
+      render();
+
+      showToast("Learning goal added");
+    }
+
+    function deleteGoal(goalId) {
+      const goal = state.goals.find(item => item.id === goalId);
+      if (!goal) return;
+
+      const confirmed = confirm(`Delete "${goal.title}" and all of its logs?`);
+      if (!confirmed) return;
+
+      state.goals = state.goals.filter(item => item.id !== goalId);
+
+      if (state.activeGoalId === goalId) {
+        state.activeGoalId = state.goals[0]?.id || null;
+      }
+
+      saveState();
+      render();
+
+      showToast("Goal deleted");
+    }
+
+    function toggleGoalCompleted(goalId) {
+      const goal = state.goals.find(item => item.id === goalId);
+      if (!goal) return;
+
+      goal.completed = !goal.completed;
+
+      saveState();
+      render();
+
+      showToast(goal.completed ? "Goal marked completed" : "Goal reopened");
+    }
+
+    function selectGoal(goalId) {
+      state.activeGoalId = goalId;
+      saveState();
+      render();
+    }
+
+    elements.goalForm.addEventListener("submit", event => {
+      event.preventDefault();
+
+      const title = elements.goalInput.value.trim();
+
+      if (!title) {
+        showToast("Please enter a learning goal");
+        return;
+      }
+
+      addGoal(title);
+      elements.goalInput.value = "";
+      elements.goalInput.focus();
+    });
+
+    elements.goalList.addEventListener("click", event => {
+      const button = event.target.closest("[data-action]");
+      if (!button) return;
+
+      const action = button.dataset.action;
+      const goalId = button.dataset.goalId;
+
+      if (action === "select-goal") selectGoal(goalId);
+      if (action === "toggle-goal") toggleGoalCompleted(goalId);
+      if (action === "delete-goal") deleteGoal(goalId);
+    });
+
+    /*************************************************************
+     * Daily Log Management
+     *************************************************************/
+
+    function addLog(goalId, logData) {
+      const goal = state.goals.find(item => item.id === goalId);
+      if (!goal) return;
+
+      goal.logs.push({
+        id: uid(),
+        date: logData.date,
+        description: logData.description,
+        hours: logData.hours,
+        createdAt: new Date().toISOString(),
+      });
+
+      saveState();
+      render();
+
+      showToast("Daily log added");
+    }
+
+    function deleteLog(goalId, logId) {
+      const goal = state.goals.find(item => item.id === goalId);
+      if (!goal) return;
+
+      goal.logs = goal.logs.filter(log => log.id !== logId);
+
+      saveState();
+      render();
+
+      showToast("Daily log deleted");
+    }
+
+    /*************************************************************
+     * Rendering
+     *************************************************************/
+
+    function renderGoalList() {
+      if (state.goals.length === 0) {
+        elements.goalList.innerHTML = `
+          <div class="rounded-3xl border border-dashed border-slate-300 bg-slate-50 p-5 text-center dark:border-slate-700 dark:bg-slate-950">
+            <div class="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-indigo-100 text-xl dark:bg-indigo-950">
+              📚
+            </div>
+            <p class="font-semibold">No goals yet</p>
+            <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">
+              Add your first learning goal to start tracking progress.
+            </p>
+          </div>
+        `;
+        return;
+      }
+
+      elements.goalList.innerHTML = state.goals.map(goal => {
+        const isActive = goal.id === state.activeGoalId;
+        const stats = calculateStats(goal);
+
+        return `
+          <article
+            class="animate-slide-up rounded-3xl border p-3 transition ${
+              isActive
+                ? "border-indigo-300 bg-indigo-50 dark:border-indigo-700 dark:bg-indigo-950/50"
+                : "border-slate-200 bg-white hover:border-indigo-200 dark:border-slate-800 dark:bg-slate-950 dark:hover:border-indigo-800"
+            }"
+          >
+            <button
+              type="button"
+              data-action="select-goal"
+              data-goal-id="${goal.id}"
+              class="block w-full rounded-2xl p-2 text-left"
+            >
+              <div class="flex items-start justify-between gap-3">
+                <div class="min-w-0">
+                  <h3 class="truncate text-sm font-bold ${
+                    goal.completed
+                      ? "text-slate-400 line-through dark:text-slate-500"
+                      : "text-slate-900 dark:text-slate-100"
+                  }">
+                    ${escapeHTML(goal.title)}
+                  </h3>
+                  <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                    ${stats.totalDays} logged day${stats.totalDays === 1 ? "" : "s"} · ${stats.currentStreak} day streak
+                  </p>
+                </div>
+
+                <span class="shrink-0 rounded-full px-2.5 py-1 text-xs font-bold ${
+                  goal.completed
+                    ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300"
+                    : "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300"
+                }">
+                  ${goal.completed ? "Done" : "Active"}
+                </span>
+              </div>
+            </button>
+
+            <div class="mt-2 flex gap-2 px-2 pb-1">
+              <button
+                type="button"
+                data-action="toggle-goal"
+                data-goal-id="${goal.id}"
+                class="flex-1 rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold text-slate-600 transition hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+              >
+                ${goal.completed ? "Reopen" : "Complete"}
+              </button>
+
+              <button
+                type="button"
+                data-action="delete-goal"
+                data-goal-id="${goal.id}"
+                class="rounded-xl border border-rose-200 px-3 py-2 text-xs font-bold text-rose-600 transition hover:bg-rose-50 dark:border-rose-900 dark:text-rose-400 dark:hover:bg-rose-950"
+                aria-label="Delete goal"
+              >
+                Delete
+              </button>
+            </div>
+          </article>
+        `;
+      }).join("");
+    }
+
+    function renderDashboardEmpty() {
+      elements.dashboard.innerHTML = `
+        <div class="flex min-h-[520px] items-center justify-center">
+          <div class="max-w-md text-center">
+            <div class="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-3xl bg-indigo-100 text-3xl dark:bg-indigo-950">
+              ✨
+            </div>
+            <h2 class="text-2xl font-bold">Start with a learning goal</h2>
+            <p class="mt-3 text-slate-500 dark:text-slate-400">
+              Create a goal such as “Python for Quant Interviews,” “Spanish Basics,”
+              or “Measure Theory.” Once selected, your dashboard and daily timeline
+              will appear here.
+            </p>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderDashboard() {
+      const goal = getActiveGoal();
+
+      if (!goal) {
+        renderDashboardEmpty();
+        return;
+      }
+
+      const stats = calculateStats(goal);
+      const logs = sortLogsNewestFirst(goal.logs || []);
+
+      elements.dashboard.innerHTML = `
+        <div class="mb-6 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+          <div>
+            <div class="mb-2 flex flex-wrap items-center gap-2">
+              <span class="rounded-full px-3 py-1 text-xs font-bold ${
+                goal.completed
+                  ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300"
+                  : "bg-indigo-100 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300"
+              }">
+                ${goal.completed ? "Completed Goal" : "Active Goal"}
+              </span>
+
+              <span class="rounded-full bg-slate-100 px-3 py-1 text-xs font-bold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                Created ${new Date(goal.createdAt).toLocaleDateString()}
+              </span>
+            </div>
+
+            <h2 class="text-2xl font-bold tracking-tight sm:text-3xl">
+              ${escapeHTML(goal.title)}
+            </h2>
+            <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">
+              Log daily effort and maintain a visible record of momentum.
+            </p>
+          </div>
+
+          <div class="flex gap-2">
+            <button
+              id="activeToggleBtn"
+              type="button"
+              class="rounded-2xl border border-slate-200 px-4 py-2 text-sm font-bold text-slate-700 transition hover:-translate-y-0.5 hover:bg-slate-50 active:translate-y-0 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+            >
+              ${goal.completed ? "Reopen Goal" : "Mark Completed"}
+            </button>
+
+            <button
+              id="activeDeleteBtn"
+              type="button"
+              class="rounded-2xl border border-rose-200 px-4 py-2 text-sm font-bold text-rose-600 transition hover:-translate-y-0.5 hover:bg-rose-50 active:translate-y-0 dark:border-rose-900 dark:text-rose-400 dark:hover:bg-rose-950"
+            >
+              Delete
+            </button>
+          </div>
+        </div>
+
+        <!-- Stats -->
+        <div class="mb-6 grid gap-3 sm:grid-cols-3">
+          <div class="rounded-3xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-950">
+            <p class="text-sm font-semibold text-slate-500 dark:text-slate-400">Total Days Logged</p>
+            <p class="mt-2 text-3xl font-black">${stats.totalDays}</p>
+          </div>
+
+          <div class="rounded-3xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-950">
+            <p class="text-sm font-semibold text-slate-500 dark:text-slate-400">Current Streak</p>
+            <p class="mt-2 text-3xl font-black">${stats.currentStreak}</p>
+          </div>
+
+          <div class="rounded-3xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-950">
+            <p class="text-sm font-semibold text-slate-500 dark:text-slate-400">Total Hours</p>
+            <p class="mt-2 text-3xl font-black">${Number(stats.totalHours.toFixed(2))}</p>
+          </div>
+        </div>
+
+        <!-- Add Daily Log Form -->
+        <form id="logForm" class="mb-8 rounded-3xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-950 sm:p-5">
+          <div class="mb-4">
+            <h3 class="text-lg font-bold">Add Daily Log</h3>
+            <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">
+              Record what you did today, even if it was small.
+            </p>
+          </div>
+
+          <div class="grid gap-4 sm:grid-cols-[1fr_160px]">
+            <label class="block">
+              <span class="mb-1.5 block text-sm font-bold">Date</span>
+              <input
+                id="logDate"
+                type="date"
+                value="${todayISO()}"
+                class="w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm outline-none transition focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100 dark:border-slate-700 dark:bg-slate-900 dark:focus:border-indigo-500 dark:focus:ring-indigo-950"
+              />
+            </label>
+
+            <label class="block">
+              <span class="mb-1.5 block text-sm font-bold">Hours</span>
+              <input
+                id="logHours"
+                type="number"
+                min="0"
+                step="0.25"
+                placeholder="Optional"
+                class="w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm outline-none transition focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100 dark:border-slate-700 dark:bg-slate-900 dark:focus:border-indigo-500 dark:focus:ring-indigo-950"
+              />
+            </label>
+          </div>
+
+          <label class="mt-4 block">
+            <span class="mb-1.5 block text-sm font-bold">What has been done?</span>
+            <textarea
+              id="logDescription"
+              rows="5"
+              placeholder="- Read chapter 2&#10;- Solved 5 exercises&#10;- Reviewed mistakes"
+              class="w-full resize-y rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm outline-none transition focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100 dark:border-slate-700 dark:bg-slate-900 dark:focus:border-indigo-500 dark:focus:ring-indigo-950"
+            ></textarea>
+          </label>
+
+          <div class="mt-4 flex justify-end">
+            <button
+              type="submit"
+              class="rounded-2xl bg-indigo-600 px-5 py-3 text-sm font-bold text-white shadow-sm transition hover:-translate-y-0.5 hover:bg-indigo-500 active:translate-y-0"
+            >
+              Save Daily Log
+            </button>
+          </div>
+        </form>
+
+        <!-- Timeline -->
+        <div>
+          <div class="mb-4 flex items-end justify-between gap-3">
+            <div>
+              <h3 class="text-lg font-bold">Progress Timeline</h3>
+              <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">
+                Newest entries appear first.
+              </p>
+            </div>
+          </div>
+
+          <div id="timeline">
+            ${renderTimeline(logs)}
+          </div>
+        </div>
+      `;
+
+      bindDashboardEvents(goal.id);
+    }
+
+    function renderTimeline(logs) {
+      if (logs.length === 0) {
+        return `
+          <div class="rounded-3xl border border-dashed border-slate-300 bg-slate-50 p-8 text-center dark:border-slate-700 dark:bg-slate-950">
+            <div class="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-3xl bg-indigo-100 text-2xl dark:bg-indigo-950">
+              📝
+            </div>
+            <p class="font-bold">No daily logs yet</p>
+            <p class="mt-2 text-sm text-slate-500 dark:text-slate-400">
+              Add your first log above. Small daily records compound into serious progress.
+            </p>
+          </div>
+        `;
+      }
+
+      return `
+        <div class="timeline-line relative space-y-4 pl-8">
+          ${logs.map(log => `
+            <article
+              id="log-${log.id}"
+              class="animate-slide-up relative rounded-3xl border border-slate-200 bg-white p-5 shadow-sm transition dark:border-slate-800 dark:bg-slate-950"
+            >
+              <span class="absolute -left-[1.96rem] top-5 flex h-6 w-6 items-center justify-center rounded-full border-4 border-white bg-indigo-500 dark:border-slate-900"></span>
+
+              <div class="mb-3 flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+                <div>
+                  <time class="text-sm font-black text-indigo-600 dark:text-indigo-400">
+                    ${new Date(log.date + "T00:00:00").toLocaleDateString(undefined, {
+                      weekday: "short",
+                      year: "numeric",
+                      month: "short",
+                      day: "numeric",
+                    })}
+                  </time>
+
+                  ${log.hours ? `
+                    <p class="mt-1 text-xs font-bold text-slate-500 dark:text-slate-400">
+                      ${Number(log.hours)} hour${Number(log.hours) === 1 ? "" : "s"} spent
+                    </p>
+                  ` : ""}
+                </div>
+
+                <button
+                  type="button"
+                  data-action="delete-log"
+                  data-log-id="${log.id}"
+                  class="self-start rounded-xl border border-rose-200 px-3 py-2 text-xs font-bold text-rose-600 transition hover:bg-rose-50 dark:border-rose-900 dark:text-rose-400 dark:hover:bg-rose-950"
+                >
+                  Delete
+                </button>
+              </div>
+
+              <p class="whitespace-pre-wrap text-sm leading-7 text-slate-700 dark:text-slate-300">${formatText(log.description)}</p>
+            </article>
+          `).join("")}
+        </div>
+      `;
+    }
+
+    function bindDashboardEvents(goalId) {
+      const activeToggleBtn = document.getElementById("activeToggleBtn");
+      const activeDeleteBtn = document.getElementById("activeDeleteBtn");
+      const logForm = document.getElementById("logForm");
+      const timeline = document.getElementById("timeline");
+
+      activeToggleBtn?.addEventListener("click", () => {
+        toggleGoalCompleted(goalId);
+      });
+
+      activeDeleteBtn?.addEventListener("click", () => {
+        deleteGoal(goalId);
+      });
+
+      logForm?.addEventListener("submit", event => {
+        event.preventDefault();
+
+        const date = document.getElementById("logDate").value || todayISO();
+        const description = document.getElementById("logDescription").value.trim();
+        const hoursValue = document.getElementById("logHours").value;
+
+        if (!description) {
+          showToast("Please describe what you learned");
+          return;
+        }
+
+        addLog(goalId, {
+          date,
+          description,
+          hours: hoursValue === "" ? null : Number(hoursValue),
+        });
+      });
+
+      timeline?.addEventListener("click", event => {
+        const button = event.target.closest("[data-action='delete-log']");
+        if (!button) return;
+
+        const logId = button.dataset.logId;
+        const logElement = document.getElementById(`log-${logId}`);
+
+        // Subtle delete animation before state update.
+        if (logElement) {
+          logElement.classList.add("removing");
+          setTimeout(() => deleteLog(goalId, logId), 180);
+        } else {
+          deleteLog(goalId, logId);
+        }
+      });
+    }
+
+    function render() {
+      renderGoalList();
+      renderDashboard();
+    }
+
+    /*************************************************************
+     * App Initialization
+     *************************************************************/
+
+    function init() {
+      initTheme();
+      loadState();
+      render();
+    }
+
+    init();
+  </script>
+</body>
+</html>
